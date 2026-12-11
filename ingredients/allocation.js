@@ -48,10 +48,11 @@ export function reserve(plan, works, id) {
 }
 
 export function issue(work, lot) {
-  const row = work.allocation.find(item => item.lot === lot);
-  demand(row,'missing_lot','当前小组没有这份备料',404);
-  demand(row.issued === 0,'issued','该批次本组已经领取');
-  return work.allocation.map(item => item.lot === lot ? {...item,issued:item.grams} : item);
+  const rows = work.allocation.filter(item => item.lot === lot);
+  demand(rows.length,'missing_lot','当前小组没有这份备料',404);
+  const row = rows.find(item => item.issued === 0);
+  demand(row,'issued','该批次本组已经领取');
+  return work.allocation.map(item => item === row ? {...item,issued:item.grams} : item);
 }
 
 export function materialStatus(work) {

@@ -56,19 +56,35 @@ export async function preparation(host,id,menus,events) {
       if(!signal.aborted) preview.textContent=error.message;
     }
   }
+  const station=el('select',{name:'station'});
+  const lock=button('锁定备料',()=>events.submit('reserve',{revision,station:station.value}),{
+    disabled:true,'data-reserve':true,
+  });
+  function fillStations() {
+    const options=(events.stations??[]).map(item=>{
+      const wrong=item.kind!=='hot'&&menu.value!=='cold';
+      const note=item.status!=='available'?' · 检修停用':item.group?' · 占用中':wrong?' · 仅冷案无油':'';
+      return el('option',{value:item.id,disabled:wrong||item.status!=='available'||Boolean(item.group)},item.name+note);
+    });
+    station.replaceChildren(...options);
+    const first=options.find(item=>!item.disabled);
+    if (first) station.value=first.value;
+    lock.disabled=state!=='draft'||!result.ready||!first;
+  }
   const dirty=()=>{
     waiting?.abort();
     preview.replaceChildren();
+    fillStations();
     lock.disabled=true;
     status.textContent='有未保存的调整，先保存准备稿。';
   };
-  const lock=button('锁定备料',()=>events.submit('reserve',{revision}),{
-    disabled:state!=='draft'||!result.ready,'data-reserve':true,
-  });
   change.addEventListener('input',dirty);
-  const controls=actions(lock);
+  const controls=actions();
+  if (state==='draft') controls.append(el('label',{},'落位工位',station),lock);
   if (state==='reserved') controls.append(button('释放备料承诺',()=>events.submit('cancel',{revision}),{class:'alt','data-cancel':true}));
+  fillStations();
   host.replaceChildren(h(2,plan.label+' · 准备稿',{'data-prep':id}),status,
+    ...(result.station?[p('当前落位 '+result.station.name,{'data-station':result.station.id,class:'note'})]:[]),
     ...(available?[panel(h(3,'调整准备稿'),change)]:[]),suggestions,list,preview,
     ...(available?[controls]:[]));
 }

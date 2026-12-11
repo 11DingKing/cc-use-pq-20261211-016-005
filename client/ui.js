@@ -13,6 +13,7 @@ export const panel=(...children)=>el('div',{class:'card'},...children);
 export const actions=(...children)=>el('div',{class:'actions'},...children);
 export const option=(value,label)=>el('option',{value},label);
 export const states={draft:'待准备',reserved:'已锁定备料',teaching:'正在演示',finished:'已结课'};
+export const stationStates={available:'可用',maintenance:'检修停用'};
 
 export function button(caption,click,attrs={}) {
   const node=el('button',{type:'button',...attrs},caption);

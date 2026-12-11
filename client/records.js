@@ -5,9 +5,15 @@ function details(record) {
   const supplies=el('ul',{class:'rows'},...record.materials.map(row=>el('li',{},h(3,row.name),
     p(grams(row.grams)),p(row.lots.map(lot=>lot.lot+' '+grams(lot.issued)).join(' · '),{class:'note'}))));
   const steps=el('ol',{class:'rows'},...record.completed.map(step=>el('li',{},h(3,step.title),
-    p(step.explanation),p(step.at,{class:'note'}))));
+    p(step.explanation),p(step.at+(step.station?' · '+step.station:''),{class:'note'}),
+    ...(step.lots?.length?[p('实发批次 '+step.lots.map(lot=>lot.lot+' '+grams(lot.issued)).join(' · '),{class:'note'})]:[]))));
+  const transfers=(record.transfers??[]).length
+    ? [h(3,'转台记录'),el('ul',{class:'rows'},...record.transfers.map(move=>el('li',{},
+        p(move.at+' · 转入 '+move.station,{class:'note'}),
+        ...(move.note?[p(move.note,{class:'note'})]:[]))))]
+    : [];
   return panel(h(2,record.label,{'data-record':record.id}),p(record.menu+' · '+record.count+' 人'),
-    p('签发工作版 '+record.revision),h(3,'实际领料'),supplies,h(3,'实际演示'),steps,
+    p('签发工作版 '+record.revision),h(3,'实际领料'),supplies,h(3,'实际演示'),steps,...transfers,
     actions(el('a',{href:'/api/group/'+record.id+'/record.txt',download:true},'下载课后记录')));
 }
 

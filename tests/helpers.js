@@ -8,12 +8,19 @@ export function fixture(t,path=':memory:') {
   return model;
 }
 
-export function operator(model,id='morning') {
+const defaultStation={morning:'hot-1',market:'cold-3',family:'hot-2'};
+
+export function operator(model,id='morning',tag=id) {
   let key=0;
   return {
     action(kind, fields={}, group=id) {
       const revision=model.group(group).revision;
-      return model.submit(group,kind,'operator-'+id+'-'+(++key),{revision,...fields});
+      const input={revision,...fields};
+      if (kind==='reserve' && !('station' in input)) input.station=defaultStation[group];
+      return model.submit(group,kind,'operator-'+tag+'-'+(++key),input);
+    },
+    station(sid,kind) {
+      return model.submitStation(sid,kind,'operator-'+tag+'-'+(++key),{});
     },
     plan(count,menu='folds',group=id) {
       return this.action('plan',{label:'演示 '+group,count,menu},group);
@@ -26,7 +33,9 @@ export function operator(model,id='morning') {
     },
     finish() {
       this.issueAll();
-      for (const step of model.group(id).plan.steps) this.action('step',{step:step.id});
+      for (const step of model.group(id).plan.steps) {
+        if (!model.group(id).done[step.id]) this.action('step',{step:step.id});
+      }
       return this.action('finish');
     },
   };

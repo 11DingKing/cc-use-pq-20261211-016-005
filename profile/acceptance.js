@@ -15,6 +15,7 @@ const featurePhases = {
   preparation:'preparation', forecast:'forecast', teaching:'stages',
   explain:'explanation', handout:'materials', records:'record',
   history:'history', pantry:'pantry', 'stock-detail':'stock-detail',
+  stations:'stations',
 };
 
 function verifyTraffic(variant, requests, buckets) {
@@ -91,7 +92,16 @@ try {
   const single = await visit('single');
   const split = await visit('split');
   assert.deepEqual(split.outcome, single.outcome);
+  const wire = bucket => Object.values(bucket ?? {}).reduce((sum, cell) => sum + cell.wire, 0);
   assert.ok(split.buckets.entry.script.wire < single.buckets.entry.script.wire * .7);
+  assert.ok(split.buckets.entry.script.wire <= 7800,
+    '拆包入口脚本传输 ' + split.buckets.entry.script.wire);
+  assert.ok(wire(split.buckets.entry) <= 12500,
+    '拆包首屏总传输 ' + wire(split.buckets.entry));
+  assert.ok((split.buckets.stations?.script?.wire ?? 0) <= 6500,
+    '工位窗口新加载脚本 ' + (split.buckets.stations?.script?.wire ?? 0));
+  assert.ok(wire(split.buckets.stations) <= 11500,
+    '工位窗口总传输 ' + wire(split.buckets.stations));
   const output = {chromium:browser.version(), standard, single, split};
   const where = resolve(process.env.PREP_REPORT ?? 'dist/report');
   await mkdir(where, {recursive:true});

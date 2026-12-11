@@ -1,15 +1,18 @@
 import {materialStatus, issue} from '../ingredients/allocation.js';
 import {demand} from './rules.js';
 import {lesson} from './menu.js';
+import {stationName} from './stations.js';
 
 export function stageStatus(work) {
   const materials = new Map(materialStatus(work).map(row => [row.food,row]));
+  const spots = work.spots ?? {};
   return work.plan.steps.map(step => {
     const done = work.done[step.id] ?? null;
     const missing = step.uses.filter(food => !materials.get(food)?.ready);
     const before = step.after.filter(id => !work.done[id]);
     const allowed = ['reserved','teaching'].includes(work.state) && !done && !missing.length && !before.length;
-    return {...step,done,missing,waitingFor:before,allowed};
+    const spot = spots[step.id] ? stationName(spots[step.id]) : null;
+    return {...step,done,missing,waitingFor:before,allowed,station:spot};
   });
 }
 
@@ -26,7 +29,8 @@ export function demonstrated(work,id,at) {
   demand(row.allowed,'not_ready','请先领取本环节食材并完成前置环节',409,
     {missing:row.missing,before:row.waitingFor,done:Boolean(row.done)});
   return {...work,state:'teaching',revision:work.revision+1,
-    done:{...work.done,[id]:at},history:[...work.history,{kind:'step',step:id,at}]};
+    done:{...work.done,[id]:at},spots:{...(work.spots ?? {}),[id]:work.station ?? null},
+    history:[...work.history,{kind:'step',step:id,at,station:work.station ?? null}]};
 }
 
 export function finish(work,at) {
@@ -34,8 +38,9 @@ export function finish(work,at) {
   demand(Object.keys(work.done).length === work.plan.steps.length,'steps_incomplete','所有演示完成才能签发');
   demand(materialStatus(work).every(row => row.ready),'materials_incomplete','还有食材未领取');
   const record = {
-    id:work.id,plan:work.plan,allocation:work.allocation,done:work.done,at,
-    revision:work.revision+1,history:[...work.history,{kind:'finish',at}],
+    id:work.id,plan:work.plan,allocation:work.allocation,done:work.done,spots:work.spots ?? {},at,
+    revision:work.revision+1,
+    history:[...work.history,{kind:'finish',at,station:work.station ?? null}],
   };
-  return {...work,state:'finished',revision:record.revision,record,history:record.history};
+  return {...work,state:'finished',station:null,revision:record.revision,record,history:record.history};
 }

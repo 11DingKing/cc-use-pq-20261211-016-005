@@ -20,5 +20,6 @@ export async function handout(host,id,events) {
   const rows=work.rows.map(row=>panel(...totals(row),
     row.lots.length?el('ol',{class:'rows'},...row.lots.map(part=>batch(row,part,settings)))
       :p('尚未分配批次。',{class:'note'})));
-  host.replaceChildren(h(2,'分组领料',{'data-materials':id}),p(states[work.state]),...rows);
+  host.replaceChildren(h(2,'分组领料',{'data-materials':id}),
+    p(states[work.state]+(work.station?' · '+work.station.name:''),{class:'note'}),...rows);
 }

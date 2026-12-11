@@ -3,7 +3,7 @@ import {summaryCard,blockers} from './stage-summary.js';
 import {actions,button,el,h,p,panel} from './ui.js';
 
 function why(step) {
-  if (step.done) return '已完成';
+  if (step.done) return step.station?'已完成 · '+step.station:'已完成';
   if (step.allowed) return '可以开始';
   if (step.waitingFor.length && step.missing.length) return '待前置环节和领取食材';
   if (step.waitingFor.length) return '待前置环节';
@@ -14,6 +14,7 @@ function why(step) {
 export async function teaching(host,id,events) {
   const data=await query('group/'+id+'/stages',{signal:events.signal});
   if (events.signal.aborted) return;
+  const down=data.station?.status==='maintenance';
   const detail=el('div',{'aria-live':'polite'});
   let scoped;
   async function inspect(step) {
@@ -38,8 +39,12 @@ export async function teaching(host,id,events) {
     ...blockers(data.summary,step.id),
     actions(button('查看讲解',()=>inspect(step.id),{class:'alt','data-lesson':step.id}),
       button('确认演示完成',()=>events.submit('step',{step:step.id,revision:data.revision}),
-        {disabled:!step.allowed,'data-step':step.id}))));
-  host.replaceChildren(h(2,'演示环节',{'data-teaching':id}),summaryCard(data.summary),...cardList,detail,
+        {disabled:!step.allowed||down,'data-step':step.id}))));
+  host.replaceChildren(h(2,'演示环节',{'data-teaching':id}),
+    data.station?p('当前工位 '+data.station.name,{'data-station':data.station.id,class:'note'})
+      :p('尚未落位工位',{class:'note'}),
+    ...(down?[p('工位检修停用中，请到工位看板办理转台或等待恢复。',{class:'error','data-station-down':true})]:[]),
+    summaryCard(data.summary),...cardList,detail,
     actions(button('签发课后记录',()=>events.submit('finish',{revision:data.revision}),
-      {'data-finish':true,disabled:!complete||data.state==='finished'})));
+      {'data-finish':true,disabled:!complete||data.state==='finished'||down})));
 }

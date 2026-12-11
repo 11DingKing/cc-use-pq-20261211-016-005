@@ -48,7 +48,7 @@ test('HTTP list, preview, forecast and materials read the same group revision',a
   assert.equal(preview.data.revision,1);
   assert.equal(preview.data.plan.count,4);
   assert.equal(preview.data.allocation[1].grams,40);
-  const locked=await post('morning','reserve','operation-lock',{revision:1});
+  const locked=await post('morning','reserve','operation-lock',{revision:1,station:'hot-1'});
   assert.equal(locked.status,201);
   const material=await get('/api/group/morning/materials');
   assert.equal(material.data.revision,2);
@@ -66,8 +66,8 @@ test('simultaneous reservation requests produce one winner and accurate lot stoc
   operator(model).plan(7);
   operator(model,'family').plan(7);
   const results=await Promise.all([
-    post('morning','reserve','parallel-one',{revision:1}),
-    post('family','reserve','parallel-two',{revision:1}),
+    post('morning','reserve','parallel-one',{revision:1,station:'hot-1'}),
+    post('family','reserve','parallel-two',{revision:1,station:'hot-2'}),
   ]);
   assert.deepEqual(results.map(row=>row.status).sort(),[201,409]);
   const failure=results.find(row=>row.status===409);
@@ -83,7 +83,7 @@ test('simultaneous reservation requests produce one winner and accurate lot stoc
   conservation(model);
   const release=await post(winner,'cancel','release-win',{revision:2});
   assert.equal(release.status,201);
-  const retry=await post(loser,'reserve','retry-loser',{revision:1});
+  const retry=await post(loser,'reserve','retry-loser',{revision:1,station:'hot-2'});
   assert.equal(retry.status,201);
   assert.equal(model.group(loser).state,'reserved');
   conservation(model);
@@ -91,12 +91,12 @@ test('simultaneous reservation requests produce one winner and accurate lot stoc
 
 test('same operation replay returns the original result after later actions',async t=>{
   const {model,post}=await app(t);
-  const first=await post('morning','reserve','receipt-reserve',{revision:0});
+  const first=await post('morning','reserve','receipt-reserve',{revision:0,station:'hot-1'});
   const second=await post('morning','issue','receipt-issue',{revision:1,lot:'F-A'});
   assert.equal(first.status,201);
   assert.equal(second.status,201);
   const before=model.group('morning');
-  const duplicate=await post('morning','reserve','receipt-reserve',{revision:0});
+  const duplicate=await post('morning','reserve','receipt-reserve',{revision:0,station:'hot-1'});
   assert.equal(duplicate.status,200);
   assert.deepEqual(duplicate.data,{...first.data,reused:true});
   const repeated=await post('morning','issue','receipt-issue',{lot:'F-A',revision:1});
@@ -106,7 +106,7 @@ test('same operation replay returns the original result after later actions',asy
   const changed=await post('morning','issue','receipt-issue',{lot:'W-A',revision:1});
   assert.equal(changed.status,409);
   assert.equal(changed.data.code,'different_request');
-  const other=await post('family','reserve','receipt-reserve',{revision:0});
+  const other=await post('family','reserve','receipt-reserve',{revision:0,station:'hot-2'});
   assert.equal(other.status,409);
   assert.equal(other.data.code,'different_request');
   assert.deepEqual(model.group('morning'),before);
@@ -115,7 +115,7 @@ test('same operation replay returns the original result after later actions',asy
 
 test('stale group revision has no effect, retry using the current one works',async t=>{
   const {model,post,get}=await app(t);
-  const first=await post('morning','reserve','revision-reserve',{revision:0});
+  const first=await post('morning','reserve','revision-reserve',{revision:0,station:'hot-1'});
   assert.equal(first.status,201);
   const stale=await post('morning','issue','revision-issue',{revision:0,lot:'F-A'});
   assert.equal(stale.status,409);
@@ -137,7 +137,7 @@ test('database reopen retains unfinished commitments, exact receipts and later r
   t.after(()=>rm(directory,{recursive:true,force:true}));
   const database=join(directory,'work.sqlite');
   const first=counter(database);
-  const lock=first.submit('morning','reserve','persist-lock',{revision:0});
+  const lock=first.submit('morning','reserve','persist-lock',{revision:0,station:'hot-1'});
   const issue=first.submit('morning','issue','persist-issue',{revision:1,lot:'F-A'});
   const group=first.group('morning');
   const supply=first.supply();
@@ -145,7 +145,7 @@ test('database reopen retains unfinished commitments, exact receipts and later r
   const second=counter(database);
   assert.deepEqual(second.group('morning'),group);
   assert.deepEqual(second.supply(),supply);
-  assert.deepEqual(second.submit('morning','reserve','persist-lock',{revision:0}),{...lock,reused:true});
+  assert.deepEqual(second.submit('morning','reserve','persist-lock',{revision:0,station:'hot-1'}),{...lock,reused:true});
   assert.deepEqual(second.submit('morning','issue','persist-issue',{revision:1,lot:'F-A'}),{...issue,reused:true});
   assert.equal(second.history('morning').length,2);
   operator(second).finish();

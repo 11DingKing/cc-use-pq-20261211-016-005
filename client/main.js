@@ -1,4 +1,4 @@
-import {query,act,Remote} from './api.js';
+import {query,act,stationAct,Remote} from './api.js';
 import {actions,button,el,h,p,states} from './ui.js';
 const top=document.getElementById('groups');
 const host=document.getElementById('work');
@@ -22,11 +22,15 @@ function inform(text,fail=false) {
   notice.className=fail?'error':'';
 }
 
+function stationName(id) {
+  return list?.stations.find(item=>item.id===id)?.name ?? '';
+}
+
 async function overview() {
   list=await query('groups');
   top.replaceChildren(el('ul',{class:'grid'},...list.groups.map(group=>el('li',{class:'card'},
     h(3,group.label),p(group.menu+' · '+group.count+' 人'),
-    p(states[group.state],{'data-state':group.id}),
+    p(states[group.state]+(group.station?' · '+stationName(group.station):''),{'data-state':group.id}),
     actions(button('进入小组',()=>open(group.id,'prep'),{'data-group':group.id}))))));
 }
 
@@ -45,7 +49,7 @@ async function open(id,kind) {
   const navigation=actions(...Object.entries(labels).map(([key,label])=>button(label,()=>open(id,key),
     {class:'alt','data-view':key,disabled:key==='record'&&current.state!=='finished'})));
   host.replaceChildren(navigation,work);
-  const events={signal:scope,submit:(operation,input)=>submit(scope,id,kind,operation,input)};
+  const events={signal:scope,stations:list.stations,submit:(operation,input)=>submit(scope,id,kind,operation,input)};
   try {
     const chunk=await views[kind]();
     if (scope.aborted) return;
@@ -65,6 +69,15 @@ async function external(kind) {
     if(kind==='pantry') {
       const {pantry}=await import('./pantry.js');
       if (!signal.aborted) await pantry(host,signal);
+    } else if(kind==='stations') {
+      const {stations}=await import('./stations.js');
+      if (!signal.aborted) stations(host,list,{
+        signal,
+        move:(group,station,revision)=>enqueue(signal,
+          key=>act(group,'move',key,{station,revision}),()=>external('stations')),
+        stationOp:(station,operation)=>enqueue(signal,
+          key=>stationAct(station,operation,key,{}),()=>external('stations')),
+      });
     } else {
       const {records}=await import('./records.js');
       if (!signal.aborted) await records(host,signal);
@@ -75,8 +88,13 @@ async function external(kind) {
 }
 
 function submit(signal,id,kind,operation,input) {
+  return enqueue(signal,key=>act(id,operation,key,input),
+    ()=>open(id,operation==='finish'?'record':kind));
+}
+
+function enqueue(signal,send,after) {
   if (busy||pending||signal.aborted) return false;
-  pending={signal,id,kind,operation,input,key:crypto.randomUUID()};
+  pending={signal,send,after,key:crypto.randomUUID()};
   return settle();
 }
 
@@ -86,10 +104,10 @@ async function settle() {
   const op=pending;
   inform('正在办理…');
   try {
-    const response=await act(op.id,op.operation,op.key,op.input);
+    const response=await op.send(op.key);
     pending=null;
     await overview();
-    if (!op.signal.aborted) await open(op.id,op.operation==='finish'?'record':op.kind);
+    if (!op.signal.aborted&&op.after) await op.after();
     inform(response.reused?'已取回原办理结果。':'办理完成。');
     return true;
   } catch(error) {
@@ -101,7 +119,7 @@ async function settle() {
       inform(error.message,true);
       if (error.code==='stale_group') notice.append(' ',button('重新读取当前工作版',async()=>{
         await overview();
-        await open(op.id,op.kind);
+        if (op.after) await op.after();
       },{class:'alt'}));
     }
     return false;
@@ -110,4 +128,5 @@ async function settle() {
 
 document.getElementById('pantry').addEventListener('click',()=>external('pantry'));
 document.getElementById('records').addEventListener('click',()=>external('records'));
+document.getElementById('stations').addEventListener('click',()=>external('stations'));
 overview().catch(error=>inform(error.message,true));
